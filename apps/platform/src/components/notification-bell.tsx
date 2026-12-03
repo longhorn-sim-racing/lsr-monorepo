@@ -24,6 +24,8 @@ type Notification = {
   createdAt: string;
 };
 
+const POLL_MS = 60_000;
+
 export function NotificationBell() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -42,12 +44,33 @@ export function NotificationBell() {
     }
   }, []);
 
-  // Fetch on mount and poll every 30 seconds
+  // Poll once a minute, and only while the tab is visible: every poll is a server request with two
+  // database queries, and a tab in the background doesn't need a live count. Coming back to the tab
+  // refreshes at once, and so does opening the menu.
   useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 30000);
-    return () => clearInterval(interval);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      if (timer) return;
+      fetchNotifications();
+      timer = setInterval(fetchNotifications, POLL_MS);
+    };
+    const stop = () => {
+      clearInterval(timer);
+      timer = undefined;
+    };
+    const onVisibilityChange = () => (document.visibilityState === "visible" ? start() : stop());
+    onVisibilityChange();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [fetchNotifications]);
+
+  const onOpenChange = (open: boolean) => {
+    setIsOpen(open);
+    if (open) fetchNotifications();
+  };
 
   const markAllAsRead = async () => {
     try {
@@ -99,7 +122,7 @@ export function NotificationBell() {
   };
 
   return (
-    <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
+    <DropdownMenu open={isOpen} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
