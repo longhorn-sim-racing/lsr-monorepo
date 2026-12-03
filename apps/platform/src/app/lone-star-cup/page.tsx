@@ -137,47 +137,52 @@ function roundDate(date: Date, timeZone: string) {
   };
 }
 
+/**
+ * Every lookup starts as soon as what it needs is ready, rather than waiting for a whole batch: each
+ * Prisma include level is another round trip to the database (tens of milliseconds from the
+ * self-hosted box), so the page costs its longest chain instead of the sum of its batches.
+ */
 async function loadLoneStarCup() {
-  const [session, league] = await Promise.all([
-    getCachedSessionUser(),
-    prisma.league.findUnique({ where: { slug: LEAGUE_SLUG }, select: { id: true } }),
-  ]);
+  const sessionP = getCachedSessionUser();
+  const leagueP = prisma.league.findUnique({ where: { slug: LEAGUE_SLUG }, select: { id: true } });
   // The newest season is current; the rest make up the archive.
-  const seasons = league
-    ? await prisma.season.findMany({
-        where: { leagueId: league.id, visibility: "public", seriesId: { not: null } },
-        include: { series: { select: { slug: true } } },
-        orderBy: [{ startAt: { sort: "desc", nulls: "last" } }, { year: "desc" }],
-      })
-    : [];
-  const [currentSeason, ...pastSeasons] = seasons;
-
-  const [currentSeries, currentStandings, currentProgression, archive, entryProduct, openSeason, entitlements] =
-    await Promise.all([
+  const seasonsP = prisma.season.findMany({
+    where: { league: { slug: LEAGUE_SLUG }, visibility: "public", seriesId: { not: null } },
+    include: { series: { select: { slug: true } } },
+    orderBy: [{ startAt: { sort: "desc", nulls: "last" } }, { year: "desc" }],
+  });
+  const entryProductP = prisma.product.findFirst({ where: { type: "LEAGUE_FEE", league: { slug: LEAGUE_SLUG }, active: true } });
+  const rulesPageP = prisma.page.findUnique({ where: { slug: LSC_RULES_SLUG }, select: { id: true, visibility: true } });
+  const openSeasonP = leagueP.then((league) => (league ? getOpenLeagueSeason(league.id) : null));
+  const entitlementsP = sessionP.then((session) => (session.user ? getActiveEntitlements(session.user.id) : []));
+  // Returning drivers (in a past season's standings) see their lower rate.
+  const entryPriceP = Promise.all([entryProductP, sessionP]).then(([product, session]) =>
+    product ? priceForUser(product, session.user?.id ?? null) : null,
+  );
+  const applicationP = Promise.all([sessionP, openSeasonP]).then(([session, openSeason]) =>
+    session.user && openSeason ? getLeagueApplication(session.user.id, openSeason.id) : null,
+  );
+  // Standings by the season's own slug: getStandings tries it first, and the series slug can miss
+  // and cost a second lookup
+  const seasonDataP = seasonsP.then(async ([currentSeason, ...pastSeasons]) => {
+    const [currentSeries, currentStandings, currentProgression, archive] = await Promise.all([
       currentSeason ? getSeriesWithPodiums(currentSeason.series!.slug) : null,
-      currentSeason ? getStandings(currentSeason.series!.slug) : [],
+      currentSeason ? getStandings(currentSeason.slug) : [],
       currentSeason ? getPointsProgression(currentSeason.slug) : null,
       Promise.all(
-        pastSeasons.map(async (s) => ({
-          id: s.id,
-          label: seasonLabel(s.name),
-          term: seasonTerm(s.startAt),
-          series: await getSeriesWithPodiums(s.series!.slug),
-          standings: await getStandings(s.series!.slug),
-        })),
+        pastSeasons.map(async (s) => {
+          const [series, standings] = await Promise.all([getSeriesWithPodiums(s.series!.slug), getStandings(s.slug)]);
+          return { id: s.id, label: seasonLabel(s.name), term: seasonTerm(s.startAt), series, standings };
+        }),
       ),
-      prisma.product.findFirst({ where: { type: "LEAGUE_FEE", league: { slug: LEAGUE_SLUG }, active: true } }),
-      league ? getOpenLeagueSeason(league.id) : null,
-      session.user ? getActiveEntitlements(session.user.id) : [],
     ]);
+    return { currentSeason, currentSeries, currentStandings, currentProgression, archive };
+  });
 
-  // Returning drivers (in a past season's standings) see their lower rate.
+  const [session, league, seasonData, entryProduct, entryPrice, openSeason, entitlements, application, rulesPage] =
+    await Promise.all([sessionP, leagueP, seasonDataP, entryProductP, entryPriceP, openSeasonP, entitlementsP, applicationP, rulesPageP]);
+  const { currentSeason, currentSeries, currentStandings, currentProgression, archive } = seasonData;
   const viewerIsOfficer = session.roles.some((role) => role === "officer" || role === "admin");
-  const [entryPrice, application, rulesPage] = await Promise.all([
-    entryProduct ? priceForUser(entryProduct, session.user?.id ?? null) : null,
-    session.user && openSeason ? getLeagueApplication(session.user.id, openSeason.id) : null,
-    prisma.page.findUnique({ where: { slug: LSC_RULES_SLUG }, select: { id: true, visibility: true } }),
-  ]);
 
   return {
     session,
