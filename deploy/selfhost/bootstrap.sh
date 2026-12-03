@@ -2,7 +2,7 @@
 # Turn a fresh Ubuntu Server 24.04 machine (a VM, an LXC with nesting, a VPS or bare metal) into
 # an LSR site host. Safe to run again. From a checkout of this folder on the machine:
 #
-#   sudo ./bootstrap.sh            # optionally TS_AUTHKEY=tskey-... sudo -E ./bootstrap.sh
+#   sudo bash bootstrap.sh         # or: TS_AUTHKEY=tskey-... sudo -E bash bootstrap.sh
 #
 # Installs Docker and Tailscale, puts compose.yaml and deploy.sh in /opt/lsr, turns on the update
 # timer and automatic security updates. It doesn't start the site: fill in /opt/lsr/app.env and

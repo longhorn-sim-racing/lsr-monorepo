@@ -47,7 +47,7 @@ Everything is in [deploy/selfhost](../deploy/selfhost/):
      the installer asks. When the VM powers off, run `.\new-vm.ps1 -Finish`.
    - On Proxmox, make a VM, or an LXC container with nesting on (Docker needs it).
 2. **Bootstrap.** From a checkout of the repo:
-   `scp -r deploy/selfhost <user>@<host>:~` then `ssh <user>@<host> 'sudo ~/selfhost/bootstrap.sh'`.
+   `scp -r deploy/selfhost <user>@<host>:~` then `ssh <user>@<host> 'sudo bash ~/selfhost/bootstrap.sh'`.
    It installs Docker and Tailscale and sets up `/opt/lsr`, the update timer, automatic security
    updates (rebooting at 04:30 when one needs it) and a cap on log size.
 3. **Tailscale.** `sudo tailscale up --ssh` on the host, and sign in to the club's tailnet.

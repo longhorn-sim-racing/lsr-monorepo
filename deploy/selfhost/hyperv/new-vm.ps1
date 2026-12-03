@@ -48,7 +48,7 @@ if ($Finish) {
     $ip = (Get-VMNetworkAdapter -VMName $Name).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' } | Select-Object -First 1
   }
   "$Name is running at $ip ($Name.mshome.net from this host)"
-  "Next:  scp -r deploy/selfhost ${User}@${Name}.mshome.net:~  then  ssh ${User}@${Name}.mshome.net 'sudo ~/selfhost/bootstrap.sh'"
+  "Next:  scp -r deploy/selfhost ${User}@${Name}.mshome.net:~  then  ssh ${User}@${Name}.mshome.net 'sudo bash ~/selfhost/bootstrap.sh'"
   return
 }
 
