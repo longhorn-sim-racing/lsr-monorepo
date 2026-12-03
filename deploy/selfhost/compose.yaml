@@ -22,6 +22,16 @@ services:
       - "127.0.0.1:3000:3000"
     # Chromium needs more shared memory than Docker's 64 MB default
     shm_size: 512m
+    # If the site is ever broken into, the attacker is an unprivileged user in a container that
+    # can't change its own files, gain privileges or use any Linux capability. Writable places are
+    # only the image cache volume and two scratch dirs in memory (Chromium's profile and caches).
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/node
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - next-cache:/app/apps/platform/.next/cache
     # Caps that travel with the site to any host. The VM's own limits sit above these.
@@ -48,6 +58,10 @@ services:
     command: tunnel --no-autoupdate run
     # The tunnel's public hostnames point at http://app:3000 (set in Cloudflare's dashboard)
     env_file: tunnel.env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       - app
     deploy:

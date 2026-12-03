@@ -40,9 +40,9 @@ if ! command -v tailscale >/dev/null; then
 fi
 if ! tailscale status >/dev/null 2>&1; then
   if [ -n "${TS_AUTHKEY:-}" ]; then
-    tailscale up --authkey="$TS_AUTHKEY" --ssh --hostname="$(hostname)"
+    tailscale up --authkey="$TS_AUTHKEY" --ssh --advertise-tags=tag:lsr-host --hostname="$(hostname)"
   else
-    echo "   Tailscale is installed but not signed in: run  sudo tailscale up --ssh"
+    echo "   Tailscale is installed but not signed in: run  sudo tailscale up --ssh --advertise-tags=tag:lsr-host"
   fi
 fi
 
