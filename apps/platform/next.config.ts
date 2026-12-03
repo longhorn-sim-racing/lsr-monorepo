@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { NextConfig } from "next";
 
-const CHROMIUM_BINARY = ["./node_modules/@sparticuz/chromium/bin/**", "../../node_modules/.pnpm/@sparticuz+chromium@*/node_modules/@sparticuz/chromium/bin/**"]
+// The self-hosted Docker image (deploy/selfhost/Dockerfile) sets LSR_STANDALONE=1: Next copies just
+// the files the server needs into .next/standalone, and the image renders slides with the system's
+// Chromium instead of @sparticuz/chromium, so that binary isn't traced in
+const STANDALONE = process.env.LSR_STANDALONE === "1"
+
+const CHROMIUM_BINARY = STANDALONE ? [] : ["./node_modules/@sparticuz/chromium/bin/**", "../../node_modules/.pnpm/@sparticuz+chromium@*/node_modules/@sparticuz/chromium/bin/**"]
 // Room files (G5) and documents (T6): src/server/jack/files/extract.ts imports the worker statically,
 // which file tracing follows; listed here too so a later change to a dynamic import can't quietly drop it
 const PDF_WORKER = ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", "../../node_modules/.pnpm/pdfjs-dist@*/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"]
@@ -15,6 +21,7 @@ const SHARP = JSON.parse(readFileSync("./node_modules/sharp/package.json", "utf8
 const LIBVIPS = [`../../node_modules/.pnpm/@img+sharp-libvips-linux-x64@${SHARP.optionalDependencies["@img/sharp-libvips-linux-x64"]}/node_modules/@img/sharp-libvips-linux-x64/lib/**`]
 
 const nextConfig: NextConfig = {
+  ...(STANDALONE ? { output: "standalone" as const, outputFileTracingRoot: resolve(process.cwd(), "../..") } : {}),
   // Jack renders slides in headless Chromium (src/server/jack/decks/renderer.ts). The Chromium build
   // finds its binary next to its own files, so neither package can be bundled, and the binary has to
   // be traced into the functions that render: the room page (Jack's reply loop runs there, in the

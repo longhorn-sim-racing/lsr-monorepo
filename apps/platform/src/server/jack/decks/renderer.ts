@@ -130,7 +130,13 @@ async function launchBrowser(): Promise<Browser> {
   if (!executablePath) {
     throw new Error("No Chrome or Edge found to render slides. Install Chrome, or set JACK_CHROME_PATH to a Chrome or Chromium executable.")
   }
-  return puppeteer.launch({ executablePath, headless: true, defaultViewport: null, protocolTimeout: RENDER_TIMEOUT_MS })
+  // The self-hosted container sets JACK_CHROME_NO_SANDBOX=1 (deploy/selfhost/Dockerfile). Chromium's
+  // sandbox needs user namespaces, which Docker's default seccomp filter (and Ubuntu's AppArmor) block
+  // because they're a common route to kernel exploits; keeping that block for everything in the
+  // container is worth more than Chromium's inner sandbox, since slides render with JavaScript off and
+  // load only allowed hosts (routeRequest). Never set it outside a locked-down container.
+  const args = process.env.JACK_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : []
+  return puppeteer.launch({ executablePath, args, headless: true, defaultViewport: null, protocolTimeout: RENDER_TIMEOUT_MS })
 }
 
 function localChromePath(): string | null {

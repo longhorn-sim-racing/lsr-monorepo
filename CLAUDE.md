@@ -11,6 +11,7 @@ Longhorn Sim Racing platform for UT Austin. A monorepo containing the club manag
 - `apps/platform/` - Main Next.js web application (`@lsr/platform`)
 - `docs/` - Documentation (`docs/jack.md` for Jack; `docs/jack-2/` for Jack 2.0's design and per-area docs)
 - `.github/` - CI/CD workflows and repo config
+- `deploy/selfhost/` - Self-hosting: the site's Docker image, compose file, host setup and deploy scripts (`docs/self-hosting.md`)
 - `.claude/skills/lsr-deck/` - Skill for building LSR slide decks
 
 ## Tech Stack
@@ -134,6 +135,10 @@ Event registration uses database locks (`FOR UPDATE`) to prevent race conditions
 ### Vercel function limit
 
 Vercel's Hobby plan allows 12 functions per deployment, and each distinct function setting becomes its own function. So no page or route sets `maxDuration`, `runtime` or `preferredRegion` (`src/app/function-config.test.ts` checks); everything runs on the project default, 300 s. Chromium and the PDF worker are traced only into the routes listed in `outputFileTracingIncludes` (`next.config.ts`); don't add routes to it without counting functions.
+
+### Self-hosted production
+
+Production is moving off Vercel to a self-hosted Docker container (`docs/self-hosting.md`): GitHub Actions builds the image, and the host's timer deploys it. In the container, `VERCEL_ENV=production` still marks production and `VERCEL` is unset, so code that needs to know where it runs should check `VERCEL`, never `VERCEL_ENV`. Keep the build working on both until Vercel is retired: `LSR_STANDALONE=1` (set by the Dockerfile) switches `next.config.ts` to standalone output.
 
 ## Tests
 

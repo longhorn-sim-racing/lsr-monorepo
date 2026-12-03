@@ -161,8 +161,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <PublicChrome><RacingNumberPrompt userId={user?.id ?? null} hasRacingNumber={user?.racingNumber != null} /></PublicChrome>
       <Toaster position="bottom-right" />
     </CartProvider>
-    <Analytics />
-    <SpeedInsights />
+    {/* Vercel's analytics only exist on Vercel; self-hosted, their scripts would 404 on every page */}
+    {process.env.VERCEL ? <><Analytics /><SpeedInsights /></> : null}
     </body>
     </html>
   )

@@ -1,0 +1,9 @@
+[Unit]
+Description=Switch the LSR site to a newer image if one was pushed (deploy.sh --if-changed)
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/lsr/deploy.sh --if-changed
