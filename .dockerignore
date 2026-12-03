@@ -1,0 +1,20 @@
+# Build context for deploy/selfhost/Dockerfile (the repo root). Secrets must never reach an image:
+# every env file is excluded, and the image gets its settings from app.env on the host at runtime.
+**/.env
+**/.env.*
+!**/.env.example
+
+**/node_modules
+**/.next
+**/.vercel
+**/.turbo
+**/coverage
+**/.jack-renders
+.git
+.github
+.idea
+.claude
+docs
+deploy
+*.md
+!apps/platform/**/*.md

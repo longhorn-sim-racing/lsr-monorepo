@@ -1,0 +1,4 @@
+# Files that run on Linux hosts keep LF endings even in a Windows checkout: a script copied from
+# Windows with CRLF fails on the host with "$'\r': command not found" (docs/self-hosting.md)
+deploy/selfhost/** text eol=lf
+deploy/selfhost/hyperv/*.ps1 text eol=crlf

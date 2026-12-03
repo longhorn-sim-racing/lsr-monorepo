@@ -1,0 +1,65 @@
+# The LSR site on one Linux host (docs/self-hosting.md). bootstrap.sh puts this in /opt/lsr next to:
+#   app.env     the site's settings and secrets (from app.env.example), mode 600
+#   tunnel.env  TUNNEL_TOKEN for the Cloudflare Tunnel, mode 600
+#   .env        LSR_TAG, the image tag deploy.sh last switched to
+# Change images with ./deploy.sh, not by editing this file.
+
+name: lsr
+
+services:
+  app:
+    image: ${LSR_IMAGE:-ghcr.io/longhorn-sim-racing/lsr-platform}:${LSR_TAG:-main}
+    restart: unless-stopped
+    init: true
+    env_file: app.env
+    environment:
+      # The code reads Vercel's variable to know it's production: the canonical URL, live Stripe
+      # keys, real outside services instead of fakes. Never set VERCEL itself here: the slide
+      # renderer would look for the serverless Chromium this image doesn't have.
+      VERCEL_ENV: production
+    # Only this host can reach the site directly; the public gets it through the tunnel
+    ports:
+      - "127.0.0.1:3000:3000"
+    # Chromium needs more shared memory than Docker's 64 MB default
+    shm_size: 512m
+    volumes:
+      - next-cache:/app/apps/platform/.next/cache
+    # Caps that travel with the site to any host. The VM's own limits sit above these.
+    deploy:
+      resources:
+        limits:
+          cpus: "3"
+          memory: 4g
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 40s
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: 20m
+        max-file: "5"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    # The tunnel's public hostnames point at http://app:3000 (set in Cloudflare's dashboard)
+    env_file: tunnel.env
+    depends_on:
+      - app
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256m
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  next-cache:
