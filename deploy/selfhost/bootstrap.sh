@@ -58,10 +58,21 @@ for f in app.env tunnel.env; do
 done
 [ -n "$ADMIN" ] && chown -R "$ADMIN:$ADMIN" "$DEST"
 
-echo "== Update timer (pulls new images; deploy.sh does nothing until app.env is filled in)"
+echo "== Update timer (pulls new images; does nothing until app.env and tunnel.env are filled in, then starts the site)"
 install -m 0644 "$SRC/lsr-update.service" "$SRC/lsr-update.timer" /etc/systemd/system/
+# Run it as the admin user, not root: it only needs Docker, and files it writes in $DEST (.env)
+# stay editable by the admin's own ./deploy.sh
+if [ -n "$ADMIN" ]; then
+  mkdir -p /etc/systemd/system/lsr-update.service.d
+  printf '[Service]\nUser=%s\nGroup=%s\nSupplementaryGroups=docker\n' "$ADMIN" "$ADMIN" \
+    > /etc/systemd/system/lsr-update.service.d/user.conf
+fi
 systemctl daemon-reload
 systemctl enable --now lsr-update.timer
+
+echo "== Network buffers for the tunnel (cloudflared's QUIC warns below about 7 MB)"
+printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' > /etc/sysctl.d/90-lsr-cloudflared.conf
+sysctl -q --system
 
 echo "== Automatic security updates, rebooting at 04:30 when an update needs it"
 cat > /etc/apt/apt.conf.d/52lsr-unattended <<'EOF'

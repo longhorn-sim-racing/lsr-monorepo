@@ -61,7 +61,8 @@ Everything is in [deploy/selfhost](../deploy/selfhost/):
 5. **Settings.** Fill in `/opt/lsr/app.env` (the same values as the old Vercel Production
    environment) and `/opt/lsr/tunnel.env` (see "Cloudflare Tunnel" below). Keep both at mode 600.
 6. **Start it.** `/opt/lsr/deploy.sh main`. It pulls the image, starts both containers and waits
-   for the health check.
+   for the health check. The update timer does the same on its own within 2 minutes once both
+   files are filled in, so don't fill in `tunnel.env` until you want the host live.
 7. **Check slides render.** Open a deck in Admin -> Jack, or use the render check there. If
    Chromium reports "No usable sandbox", see Troubleshooting.
 
@@ -80,11 +81,21 @@ then pull without logging in.
 
 ## Cloudflare Tunnel
 
-The domain's DNS is on Cloudflare (moved from Vercel DNS). In Cloudflare Zero Trust -> Networks ->
-Tunnels there's one tunnel for the site. Its public hostnames, `www.longhornsimracing.org` and
-`longhornsimracing.org`, both point at `http://app:3000`. Its token goes in `/opt/lsr/tunnel.env`.
-A new host uses the same token. Run only one host at a time, or Cloudflare splits visitors between
-them.
+The domains are registered at Name.com, and their DNS is on Cloudflare (moved from Vercel DNS on
+2026-12-03). In Cloudflare Zero Trust -> Networks -> Tunnels there's one tunnel, `lsr-web`. Its
+public hostnames, `www.longhornsimracing.org` and `longhornsimracing.org`, both point at
+`http://app:3000`. Its token goes in `/opt/lsr/tunnel.env`. A new host uses the same token. Run
+only one host at a time, or Cloudflare splits visitors between them.
+
+Zone settings that go with it:
+- **SSL/TLS -> Edge Certificates -> Always Use HTTPS** is on.
+- **A redirect rule** sends `longhornsimracing.org` to `https://www.longhornsimracing.org` (301), the
+  canonical address, so sign-ins and search results don't split between the two.
+- **`longhornsimracing.com`** is its own zone with no mail. Its bare and `www` records are proxied
+  placeholders (`192.0.2.1`), and a redirect rule sends every request to
+  `https://www.longhornsimracing.org` with the path kept.
+- **Email records** (Zoho on the root, Resend on `notify`) are DNS only. Check them against Zoho's
+  and Resend's dashboards before any DNS move.
 
 ## Security
 
