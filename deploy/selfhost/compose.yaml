@@ -28,7 +28,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-      - /home/node
+      - /home/node:uid=1000,gid=1000,mode=0700
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

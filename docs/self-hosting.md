@@ -204,9 +204,12 @@ and webhooks keep working.
 - **The site is down but the host is up.** `docker compose ps`: if `app` is unhealthy, read
   `docker compose logs app`; if `tunnel` is restarting, its token is wrong or Cloudflare is down.
   `curl -sI http://127.0.0.1:3000/` on the host tests the app without the tunnel.
-- **Slides fail with "No usable sandbox".** Chromium's sandbox needs user namespaces. Ubuntu 24.04
-  restricts them through AppArmor, and Docker's profile can trip over that. Check with
-  `docker compose exec app chromium --headless --dump-dom about:blank`.
+- **Slides fail with "No usable sandbox".** The image sets `JACK_CHROME_NO_SANDBOX=1` because
+  Chromium's own sandbox needs user namespaces, which Docker's default seccomp filter and Ubuntu's
+  AppArmor block. Keep it that way: those blocks protect the kernel from everything in the
+  container, while slides render with JavaScript off and only load allowed hosts. If the error
+  shows up anyway, the variable got lost (check `docker compose exec app env`). Never loosen
+  seccomp or AppArmor to fix it.
 - **A setting change didn't take effect.** `docker compose up -d` recreates the container with the
   new `app.env`; `restart` doesn't reread it. `NEXT_PUBLIC_*` values need a new image instead.
 - **The disk is filling up.** `docker system df`. `deploy.sh` prunes old images after each switch,

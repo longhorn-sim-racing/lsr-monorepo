@@ -39,7 +39,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium fonts-liberation fonts-noto-core fonts-noto-color-emoji \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 JACK_CHROME_PATH=/usr/bin/chromium
+# JACK_CHROME_NO_SANDBOX: see launchBrowser in renderer.ts (the container is the sandbox)
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 JACK_CHROME_PATH=/usr/bin/chromium JACK_CHROME_NO_SANDBOX=1
 COPY --from=build --chown=node:node /repo/apps/platform/.next/standalone ./
 COPY --from=build --chown=node:node /repo/apps/platform/.next/static ./apps/platform/.next/static
 COPY --from=build --chown=node:node /repo/apps/platform/public ./apps/platform/public
