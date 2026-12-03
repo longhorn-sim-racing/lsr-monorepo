@@ -16,7 +16,8 @@ Admins ----> Tailscale (SSH) --> the host
 ```
 
 - **The host** is any Ubuntu Server 24.04 machine: a VM, a VPS or bare metal. The first one is a
-  Hyper-V VM (`lsr-web`) on an officer's always-on mini PC, capped at 4 vCPUs (75%) and 6 GB.
+  Hyper-V VM (`lsr-web`) on an officer's always-on mini PC, with 2 vCPUs and a fixed 3 GB
+  (sized from a load test; see "Capacity").
 - **The site** is one Docker image built by GitHub Actions. The host never builds (`next build`
   needs about 8 GB). It runs with [compose.yaml](../deploy/selfhost/compose.yaml) in `/opt/lsr`.
 - **Public traffic** comes through a Cloudflare Tunnel: the `tunnel` container dials out to
@@ -209,6 +210,25 @@ and webhooks keep working.
   runs queries one after another feels it most, so run independent queries in parallel.
 - **The 12-function limit no longer applies,** and neither do the `outputFileTracingIncludes` it
   forced. Keep both working until Vercel is fully retired.
+
+## Capacity
+
+Measured on 2026-12-03 with a short read-only load test (Apache Bench from inside the VM, straight to
+the app, 5 to 50 concurrent users, no failures):
+
+| Page | Most it served | Typical response at 5 users | What limits it |
+|---|---|---|---|
+| `/events` | about 10 req/s | 0.8 s | One CPU core (Next.js renders on one core) |
+| `/` | about 2 req/s | 2.1 s | The database pool: nine data loads per visit share Prisma's default pool of 9 connections, each query a round trip to Ohio |
+| `/lone-star-cup` | about 2.5 req/s | 1.5 s | The same |
+
+- **Memory:** the app idles at about 200-350 MB and peaked at 882 MB under load (no slide renders
+  during the test). Ubuntu, Docker and the tunnel add about 700 MB.
+- **Sizing:** that's why the VM has 2 vCPUs and a fixed 3 GB, and the app container is capped at 1.5
+  CPUs and 2 GB. A runaway app is restarted at its cap instead of starving the VM.
+- **More sites:** budget about 1 GB and up to one core per busy site of this size.
+- **The real ceiling is the database pool,** not the box. Caching the public parts of the busiest
+  pages, or a larger `connection_limit` on `DATABASE_URL`, raises it.
 
 ## Troubleshooting
 

@@ -25,10 +25,12 @@ What keeps the host safe from the VM, even from root inside it:
 #>
 param(
   [string]$Name = 'lsr-web',
-  [int]$Cpus = 4,
+  # Sized from the 2026-12-03 load test (docs/self-hosting.md): one site renders on one core and
+  # peaks under 1 GB; the rest is Ubuntu, Docker and headroom for updates and deploys
+  [int]$Cpus = 2,
   # Share of those CPUs the VM may use at most, so the host always keeps headroom
-  [int]$CpuLimitPercent = 75,
-  [int]$MemoryGB = 6,
+  [int]$CpuLimitPercent = 100,
+  [int]$MemoryGB = 3,
   [int]$DiskGB = 60,
   [string]$Root = 'C:\VMs',
   # https://releases.ubuntu.com/24.04/ (the live server ISO)

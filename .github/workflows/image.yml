@@ -11,10 +11,17 @@ name: Image
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
-      - ".claude/**"
+    # Only what goes into the image. Every new image is redeployed (a few seconds of downtime),
+    # so a change to docs or the host scripts shouldn't build one
+    paths:
+      - "apps/**"
+      - "deploy/selfhost/Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".npmrc"
+      - ".github/workflows/image.yml"
   workflow_dispatch:
 
 concurrency:
