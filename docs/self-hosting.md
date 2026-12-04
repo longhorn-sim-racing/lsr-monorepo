@@ -213,22 +213,29 @@ and webhooks keep working.
 
 ## Capacity
 
-Measured on 2026-12-03 with a short read-only load test (Apache Bench from inside the VM, straight to
-the app, 5 to 50 concurrent users, no failures):
+Measured with `deploy/selfhost/load-test.sh`: a short read-only load test (Apache Bench) run on the VM
+straight against the app, 5 to 50 concurrent users, no failures. Rerun it after changes that
+affect speed.
 
-| Page | Most it served | Typical response at 5 users | What limits it |
+| Page | 12/3, first test (4 vCPUs, no cache) | 12/3, after #241 (2 vCPUs, cached) | Typical response at 5 users |
 |---|---|---|---|
-| `/events` | about 10 req/s | 0.8 s | One CPU core (Next.js renders on one core) |
-| `/` | about 2 req/s | 2.1 s | The database pool: nine data loads per visit share Prisma's default pool of 9 connections, each query a round trip to Ohio |
-| `/lone-star-cup` | about 2.5 req/s | 1.5 s | The same |
+| `/` | about 2 req/s | about 14.5 req/s | 2.1 s → 0.34 s |
+| `/events` | about 10.5 req/s | about 17 req/s | 0.84 s → 0.29 s |
+| `/lone-star-cup` | about 2.5 req/s | about 20 req/s | 1.5 s → 0.25 s |
 
-- **Memory:** the app idles at about 200-350 MB and peaked at 882 MB under load (no slide renders
+- **What limits it now:** one CPU core. Next.js renders on one core, and the public data the busy
+  pages show is cached (`src/server/cache/public-data.ts`), so most visits make few or no database
+  queries. Before the cache, the limit was database round trips to Ohio (about 45 ms each).
+- **Memory:** the app idles at about 200-450 MB and peaked at 737 MB under load (no slide renders
   during the test). Ubuntu, Docker and the tunnel add about 700 MB.
 - **Sizing:** that's why the VM has 2 vCPUs and a fixed 3 GB, and the app container is capped at 1.5
   CPUs and 2 GB. A runaway app is restarted at its cap instead of starving the VM.
+- **Database pool:** `DATABASE_URL` sets `connection_limit=10` (see `app.env.example`). Supabase's
+  pooler allows 15 connections per login on the smallest tier.
+- **More headroom:** a second copy of the app would use the VM's second core (and allow deploys
+  without downtime); caching signed-out HTML at Cloudflare would take most of a traffic burst off the
+  VM entirely. Neither is needed at club traffic.
 - **More sites:** budget about 1 GB and up to one core per busy site of this size.
-- **The real ceiling is the database pool,** not the box. Caching the public parts of the busiest
-  pages, or a larger `connection_limit` on `DATABASE_URL`, raises it.
 
 ## Troubleshooting
 
