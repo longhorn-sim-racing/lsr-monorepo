@@ -23,20 +23,6 @@ export async function listAllEventsForAdmin() {
   });
 }
 
-export async function listLiveEvents() {
-  const now = new Date();
-  return prisma.event.findMany({
-    where: {
-      startsAtUtc: { lte: now },
-      endsAtUtc: { gte: now },
-      AND: [
-        publicEventWhere(now),
-        { status: { in: ['PUBLISHED', 'IN_PROGRESS', 'SCHEDULED'] } },
-      ],
-    },
-  });
-}
-
 export async function getAllEventSeries() {
   return prisma.eventSeries.findMany({
     orderBy: { title: 'asc' },

@@ -1,12 +1,13 @@
 import { cache } from 'react';
+import { EventStatus } from '@prisma/client';
 import {
   listAllEvents,
   listAllEventsForAdmin,
   getAllEventSeries as getAllEventSeriesFromRepo,
   getEventBySlug as getEventBySlugFromRepo,
   getEventById,
-  listLiveEvents,
 } from '@/server/repos/event.repo';
+import { getPublicEvents } from '@/server/queries/schedule';
 
 export const getAllEventsForAdmin = cache(async () => {
   return await listAllEventsForAdmin();
@@ -24,9 +25,18 @@ export const getEventBySlug = cache(async (slug: string) => {
   return await getEventBySlugFromRepo(slug);
 });
 
+/**
+ * Public events running right now, for the live banner on every page. Read from the cached public
+ * event list (server/cache/public-data.ts), with the time checked here, so the banner costs no query.
+ */
 export const getLiveEvents = cache(async () => {
-  return await listLiveEvents();
+  const now = new Date();
+  return (await getPublicEvents(now)).filter(
+    (event) => event.startsAtUtc <= now && event.endsAtUtc >= now && LIVE_STATUSES.includes(event.status),
+  );
 });
+
+const LIVE_STATUSES: EventStatus[] = [EventStatus.PUBLISHED, EventStatus.IN_PROGRESS, EventStatus.SCHEDULED];
 
 export const getNextEventForHomepage = cache(async () => {
   const allEvents = await listAllEvents();
