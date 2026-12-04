@@ -1,4 +1,5 @@
 import { prisma } from "@/server/db";
+import { PUBLIC_DATA, cachePublicQuery } from "@/server/cache/public-data";
 
 export async function getAllGalleryImages() {
   return prisma.galleryImage.findMany({
@@ -31,9 +32,13 @@ export async function getUnsortedGalleryImages() {
 /**
  * One photo from each of the newest albums, for the homepage strip, so it shows a mix of club
  * moments rather than a single album: each album's first landscape photo, else its first photo,
- * skipping the photo /gallery uses as its hero.
+ * skipping the photo /gallery uses as its hero. Cached (server/cache/public-data.ts).
  */
 export async function getGalleryHighlights(albums = 5) {
+  return getCachedGalleryHighlights(albums);
+}
+
+const getCachedGalleryHighlights = cachePublicQuery("gallery-highlights", async (albums: number) => {
   const newest = await prisma.galleryAlbum.findMany({
     where: { images: { some: {} } },
     orderBy: [{ date: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
@@ -56,7 +61,7 @@ export async function getGalleryHighlights(albums = 5) {
     const photo = others.find(isLandscape) ?? others[0] ?? album.images[0];
     return { ...photo, album: album.slug, albumTitle: album.title };
   });
-}
+}, { tags: [PUBLIC_DATA.gallery] });
 
 /** The newest album with its first photo, for teaser cards. */
 export async function getLatestGalleryAlbum() {

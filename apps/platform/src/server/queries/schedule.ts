@@ -1,10 +1,11 @@
 import { EventStatus } from "@prisma/client"
 import { prisma } from "@/server/db"
-import { publicEventWhere, isEventLive } from "@/lib/events"
+import { isEventLive, isEventPublic, listedEventWhere } from "@/lib/events"
 import { publicUserSelect } from "@/lib/public-user"
 import { parseRoundTitle } from "@/lib/rounds"
 import { slugify } from "@/lib/slug"
 import { DEFAULT_TIMEZONE, zoneLabel } from "@/lib/dates"
+import { PUBLIC_DATA, cachePublicQuery } from "@/server/cache/public-data"
 
 /**
  * One event on the public schedule. Everything here ends up in the page's HTML, so public fields
@@ -143,6 +144,69 @@ function registrationOf(
   return event.registrationWaitlistEnabled ? "waitlist" : "full"
 }
 
+/**
+ * Every public event, oldest first, with what the schedule shows of it, plus SCHEDULED events whose
+ * publish time hasn't come yet (getPublicEvents drops those when reading, so they appear on time).
+ * Cached for every visitor (server/cache/public-data.ts). The id stays on the server: it keys the
+ * sign-up counts and the viewer's registrations, and never goes into a ScheduleEvent.
+ */
+const getListedEvents = cachePublicQuery(
+  "listed-events",
+  () =>
+    prisma.event.findMany({
+      where: listedEventWhere(),
+      orderBy: { startsAtUtc: "asc" },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        summary: true,
+        heroImageUrl: true,
+        startsAtUtc: true,
+        endsAtUtc: true,
+        timezone: true,
+        status: true,
+        visibility: true,
+        publishedAt: true,
+        streamUrl: true,
+        registrationEnabled: true,
+        registrationOpensAt: true,
+        registrationClosesAt: true,
+        registrationMax: true,
+        registrationWaitlistEnabled: true,
+        registrationFeeCents: true,
+        seriesId: true,
+        series: { select: { title: true, slug: true } },
+        venue: { select: { name: true, city: true, state: true, googleMapsUrl: true } },
+        galleryAlbums: { select: { slug: true }, where: { images: { some: {} } }, take: 1 },
+        ingestedSessions: {
+          where: { sessionType: "RACE", results: { some: {} } },
+          orderBy: { startedAt: "desc" },
+          take: 1,
+          select: {
+            results: {
+              where: { position: 1 },
+              take: 1,
+              select: { participant: { select: { displayName: true, user: { select: publicUserSelect } } } },
+            },
+          },
+        },
+      },
+    }),
+  // The winner's name comes from results and their profile; the album link from the gallery
+  { tags: [PUBLIC_DATA.events, PUBLIC_DATA.results, PUBLIC_DATA.gallery, PUBLIC_DATA.users] },
+)
+
+export type PublicEventRow = Awaited<ReturnType<typeof getListedEvents>>[number]
+
+/**
+ * The events public at `now` (publicEventWhere), oldest first, from the cached list. For the schedule,
+ * and for counts and lookups other public pages make from it (club stats, the Lone Star Cup, drivers).
+ */
+export async function getPublicEvents(now: Date): Promise<PublicEventRow[]> {
+  return (await getListedEvents()).filter((event) => isEventPublic(event, now))
+}
+
 export async function getSchedule(
   viewerId: string | null,
   /** Just the next few events still to run (not cancelled or postponed), instead of the whole archive */
@@ -150,58 +214,21 @@ export async function getSchedule(
 ) {
   const now = new Date()
   const upcoming = options?.upcoming
-  const events = await prisma.event.findMany({
-    where: upcoming
-      ? {
-          AND: [
-            publicEventWhere(now),
-            {
-              endsAtUtc: { gte: now },
-              status: { notIn: [EventStatus.CANCELLED, EventStatus.POSTPONED] },
-              ...(upcoming.exceptSlug ? { slug: { not: upcoming.exceptSlug } } : {}),
-            },
-          ],
-        }
-      : publicEventWhere(now),
-    orderBy: { startsAtUtc: "asc" },
-    ...(upcoming ? { take: upcoming.take } : {}),
-    select: {
-      id: true,
-      slug: true,
-      title: true,
-      summary: true,
-      heroImageUrl: true,
-      startsAtUtc: true,
-      endsAtUtc: true,
-      timezone: true,
-      status: true,
-      publishedAt: true,
-      streamUrl: true,
-      registrationEnabled: true,
-      registrationOpensAt: true,
-      registrationClosesAt: true,
-      registrationMax: true,
-      registrationWaitlistEnabled: true,
-      registrationFeeCents: true,
-      series: { select: { title: true, slug: true } },
-      venue: { select: { name: true, city: true, state: true, googleMapsUrl: true } },
-      galleryAlbums: { select: { slug: true }, where: { images: { some: {} } }, take: 1 },
-      ingestedSessions: {
-        where: { sessionType: "RACE", results: { some: {} } },
-        orderBy: { startedAt: "desc" },
-        take: 1,
-        select: {
-          results: {
-            where: { position: 1 },
-            take: 1,
-            select: { participant: { select: { displayName: true, user: { select: publicUserSelect } } } },
-          },
-        },
-      },
-    },
-  })
+  const listed = await getPublicEvents(now)
+  const events = upcoming
+    ? listed
+        .filter(
+          (event) =>
+            event.endsAtUtc >= now &&
+            event.status !== EventStatus.CANCELLED &&
+            event.status !== EventStatus.POSTPONED &&
+            (!upcoming.exceptSlug || event.slug !== upcoming.exceptSlug),
+        )
+        .slice(0, upcoming.take)
+    : listed
 
-  // Sign-up counts for events that still take registrations (the event page shows these publicly)
+  // Sign-up counts for events that still take registrations (the event page shows these publicly).
+  // Live, like the viewer's own registrations: they change with every sign-up
   const open = events.filter((e) => e.registrationEnabled && e.registrationMax !== null && e.endsAtUtc >= now).map((e) => e.id)
   const [counts, registrations] = await Promise.all([
     open.length

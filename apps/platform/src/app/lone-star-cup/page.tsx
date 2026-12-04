@@ -19,8 +19,7 @@ import { getLeagueApplication, getOpenLeagueSeason } from "@/server/services/lea
 import { LSC_RULES_SLUG } from "@/lib/page-slugs";
 import { ProductPaymentToast } from "@/components/product-checkout-button";
 import { Button } from "@/components/ui/button";
-import { publicUserSelect } from "@/lib/public-user";
-import { publicEventWhere } from "@/lib/events";
+import { getLeagueBySlug, getLoneStarCupSeasons, getSeriesWithPodiums } from "@/server/queries/lone-star-cup";
 import { DEFAULT_TIMEZONE, zoneLabel } from "@/lib/dates";
 import { parseRoundTitle } from "@/lib/rounds";
 import { seasonLabel, seasonTerm } from "@/lib/seasons";
@@ -73,33 +72,6 @@ const DIRECTORS = [
   },
 ];
 
-/** A season's rounds, each with its race's top three. */
-async function getSeriesWithPodiums(slug: string) {
-  return prisma.eventSeries.findUnique({
-    where: { slug },
-    include: {
-      events: {
-        where: publicEventWhere(),
-        orderBy: { startsAtUtc: "asc" },
-        include: {
-          ingestedSessions: {
-            where: { sessionType: "RACE" },
-            take: 1, // the main race
-            orderBy: { startedAt: "desc" },
-            include: {
-              results: {
-                orderBy: { position: "asc" },
-                take: 3,
-                include: { participant: { include: { user: { select: publicUserSelect } } } },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-}
-
 type SeriesWithPodiums = NonNullable<Awaited<ReturnType<typeof getSeriesWithPodiums>>>;
 type RoundEvent = SeriesWithPodiums["events"][number];
 type Standing = Awaited<ReturnType<typeof getStandings>>[number];
@@ -141,16 +113,15 @@ function roundDate(date: Date, timeZone: string) {
  * Every lookup starts as soon as what it needs is ready, rather than waiting for a whole batch: each
  * Prisma include level is another round trip to the database (tens of milliseconds from the
  * self-hosted box), so the page costs its longest chain instead of the sum of its batches.
+ * The seasons, rounds, podiums and standings are the same for everyone, so they come from the public
+ * data cache (server/cache/public-data.ts); the viewer's session, entry and price stay live.
  */
 async function loadLoneStarCup() {
+  const now = new Date();
   const sessionP = getCachedSessionUser();
-  const leagueP = prisma.league.findUnique({ where: { slug: LEAGUE_SLUG }, select: { id: true } });
+  const leagueP = getLeagueBySlug(LEAGUE_SLUG);
   // The newest season is current; the rest make up the archive.
-  const seasonsP = prisma.season.findMany({
-    where: { league: { slug: LEAGUE_SLUG }, visibility: "public", seriesId: { not: null } },
-    include: { series: { select: { slug: true } } },
-    orderBy: [{ startAt: { sort: "desc", nulls: "last" } }, { year: "desc" }],
-  });
+  const seasonsP = getLoneStarCupSeasons();
   const entryProductP = prisma.product.findFirst({ where: { type: "LEAGUE_FEE", league: { slug: LEAGUE_SLUG }, active: true } });
   const rulesPageP = prisma.page.findUnique({ where: { slug: LSC_RULES_SLUG }, select: { id: true, visibility: true } });
   const openSeasonP = leagueP.then((league) => (league ? getOpenLeagueSeason(league.id) : null));
@@ -166,12 +137,12 @@ async function loadLoneStarCup() {
   // and cost a second lookup
   const seasonDataP = seasonsP.then(async ([currentSeason, ...pastSeasons]) => {
     const [currentSeries, currentStandings, currentProgression, archive] = await Promise.all([
-      currentSeason ? getSeriesWithPodiums(currentSeason.series!.slug) : null,
+      currentSeason ? getSeriesWithPodiums(currentSeason.series!.slug, now) : null,
       currentSeason ? getStandings(currentSeason.slug) : [],
       currentSeason ? getPointsProgression(currentSeason.slug) : null,
       Promise.all(
         pastSeasons.map(async (s) => {
-          const [series, standings] = await Promise.all([getSeriesWithPodiums(s.series!.slug), getStandings(s.slug)]);
+          const [series, standings] = await Promise.all([getSeriesWithPodiums(s.series!.slug, now), getStandings(s.slug)]);
           return { id: s.id, label: seasonLabel(s.name), term: seasonTerm(s.startAt), series, standings };
         }),
       ),
