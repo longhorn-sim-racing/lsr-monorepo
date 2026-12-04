@@ -7,14 +7,14 @@ const db = vi.hoisted(() => {
 })
 const audit = vi.hoisted(() => ({ createAuditLog: vi.fn() }))
 const registration = vi.hoisted(() => ({ reconcileEventWaitlist: vi.fn(), adminOverrideRegistration: vi.fn(), adminRemoveRegistration: vi.fn() }))
-const next = vi.hoisted(() => ({ revalidatePath: vi.fn(), redirect: vi.fn() }))
+const next = vi.hoisted(() => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), redirect: vi.fn() }))
 const guards = vi.hoisted(() => ({ requireOfficer: vi.fn() }))
 
 vi.mock("@/server/db", () => ({ prisma: db }))
 vi.mock("@/server/audit/log", () => audit)
 vi.mock("@/server/services/registration.service", () => registration)
 vi.mock("@/server/auth/guards", () => guards)
-vi.mock("next/cache", () => ({ revalidatePath: next.revalidatePath }))
+vi.mock("next/cache", () => ({ revalidatePath: next.revalidatePath, revalidateTag: next.revalidateTag }))
 vi.mock("next/navigation", () => ({ redirect: next.redirect }))
 
 import { updateEvent, updateEventAttendanceConfig, updateEventRegistrationConfig, updateEventStatus } from "./actions"
@@ -50,6 +50,11 @@ const eventForm = (extra: Record<string, string> = {}) =>
   })
 
 const revalidated = () => next.revalidatePath.mock.calls.map(([path]) => path)
+/** The cached public data expired, each right away ({ expire: 0 }) */
+const expired = () => {
+  for (const [, profile] of next.revalidateTag.mock.calls) expect(profile).toEqual({ expire: 0 })
+  return next.revalidateTag.mock.calls.map(([tag]) => tag)
+}
 
 beforeEach(() => {
   guards.requireOfficer.mockResolvedValue({ id: "officer-1" })
@@ -73,6 +78,8 @@ describe("updateEvent", () => {
     })
     expect(audit.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({ actorUserId: "officer-1", summary: "Updated event details for GM 2" }))
     expect(revalidated()).toEqual(["/admin/events", "/events", "/events/gm-2", "/lone-star-cup"])
+    // The schedule, the event's page and the series read the cached events, results and seasons
+    expect(expired()).toEqual(["public:events", "public:results", "public:seasons"])
     expect(next.redirect).toHaveBeenCalledWith("/admin/events")
   })
 
@@ -88,6 +95,7 @@ describe("updateEvent", () => {
     db.event.update.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "test" }))
     expect(await updateEvent("e1", eventForm())).toEqual({ ok: false, error: "Another event already uses that URL slug. Pick a different one." })
     expect(next.revalidatePath).not.toHaveBeenCalled()
+    expect(next.revalidateTag).not.toHaveBeenCalled()
     expect(next.redirect).not.toHaveBeenCalled()
   })
 
@@ -105,6 +113,7 @@ describe("updateEventStatus", () => {
 
     expect(db.event.update).toHaveBeenCalledWith({ where: { id: "e1" }, data: { status: "CANCELLED", publishedAt: undefined }, select: { slug: true } })
     expect(revalidated()).toEqual(["/admin/events", "/events", "/events/gm-2"])
+    expect(expired()).toEqual(["public:events"])
     expect(next.redirect).toHaveBeenCalledWith("/admin/events")
   })
 })
@@ -127,6 +136,7 @@ describe("updateEventRegistrationConfig", () => {
     expect(registration.reconcileEventWaitlist).toHaveBeenCalledWith("e1")
     expect(audit.createAuditLog.mock.calls[0][0].metadata).toEqual({ updateType: "registration_config", promotedUserIds: ["u1"] })
     expect(revalidated()).toEqual(["/admin/events/e1/manage", "/events", "/events/gm-2"])
+    expect(expired()).toEqual(["public:events"])
     expect(next.redirect).not.toHaveBeenCalled()
   })
 
@@ -154,5 +164,7 @@ describe("updateEventAttendanceConfig", () => {
       },
     })
     expect(revalidated()).toEqual(["/admin/events/e1/manage"])
+    // Check-in settings aren't on any public page, so no cached data goes
+    expect(next.revalidateTag).not.toHaveBeenCalled()
   })
 })

@@ -52,6 +52,15 @@ export function publicEventWhere(now = new Date()): Prisma.EventWhereInput {
   };
 }
 
+/**
+ * Public events plus SCHEDULED ones whose publish time hasn't come yet: publicEventWhere without the
+ * time. For cached loaders (server/cache/public-data.ts), which mustn't depend on when they ran; select
+ * status, publishedAt and visibility, and keep the ones isEventPublic passes when reading.
+ */
+export function listedEventWhere(): Prisma.EventWhereInput {
+  return { visibility: Visibility.public, status: { not: EventStatus.DRAFT } };
+}
+
 export function isEventPublic(
   event: { status: EventStatus; publishedAt?: Date | null; visibility: Visibility },
   now = new Date()

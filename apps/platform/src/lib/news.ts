@@ -4,6 +4,7 @@ import rehypeSlug from "rehype-slug"
 import rehypeAutolinkHeadings from "rehype-autolink-headings"
 import { prisma } from "@/server/db"
 import { Visibility, type Prisma } from "@prisma/client"
+import { PUBLIC_DATA, cachePublicQuery } from "@/server/cache/public-data"
 
 // Published = publish date set and already passed (a future date is scheduled), public visibility.
 // Keep these two in sync.
@@ -28,12 +29,22 @@ export type NewsFrontmatter = {
   published?: boolean
 }
 
+/**
+ * Published posts, newest first. Read from the public data cache (server/cache/public-data.ts), which
+ * also holds posts scheduled for later; they're dropped here until their publish date, so they appear on time.
+ */
 export async function getAllPosts() {
+  const now = Date.now();
+  return (await getListedPosts()).filter((post) => Date.parse(post.date) <= now);
+}
+
+/** Public posts with a publish date, past or future (publishedPostWhere without the time) */
+const getListedPosts = cachePublicQuery("listed-posts", async () => {
   const posts = await prisma.post.findMany({
     orderBy: { publishedAt: 'desc' },
-    where: publishedPostWhere(),
+    where: { publishedAt: { not: null }, visibility: Visibility.public },
     include: {
-      author: true
+      author: { select: { displayName: true } }
     }
   });
 
@@ -65,7 +76,7 @@ export async function getAllPosts() {
         tags: tags
     };
   });
-}
+}, { tags: [PUBLIC_DATA.posts, PUBLIC_DATA.users] });
 
 // Returns drafts too (frontmatter.published is false) so officers can preview them;
 // the page decides who may see an unpublished post.

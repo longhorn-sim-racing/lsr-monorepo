@@ -3,6 +3,7 @@
 import { requireOfficer } from "@/server/auth/guards";
 import { prisma } from "@/server/db";
 import { revalidatePath } from "next/cache";
+import { PUBLIC_DATA, expirePublicData } from "@/server/cache/public-data";
 import { createAuditLog } from "@/server/audit/log";
 
 export async function updateCarMapping(id: string, displayName: string, secondaryDisplayName: string | null) {
@@ -55,6 +56,8 @@ export async function createCarMapping(gameCarName: string, displayName: string,
   });
 
   revalidatePath("/admin/cars");
+  // Race participants changed, and cached results pages read them
+  expirePublicData(PUBLIC_DATA.results);
 }
 
 export async function getUnmappedCarNames() {

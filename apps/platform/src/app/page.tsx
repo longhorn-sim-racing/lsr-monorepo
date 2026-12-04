@@ -16,7 +16,8 @@ import { InstagramFeed } from "@/app/news/instagram-feed"
 import { initials } from "@/app/drivers/names"
 import { getAllPosts } from "@/lib/news"
 import { GOLD_SPONSORS, sponsorHref } from "@/lib/sponsors"
-import { getFeaturedVideoSettings, type HotlapSettings } from "@/lib/email/settings"
+import type { HotlapSettings } from "@/lib/email/settings"
+import { getPublicFeaturedVideoSettings } from "@/server/queries/featured-video"
 import { videoSource, type VideoSource } from "@/lib/featured-video"
 import { getCachedSessionUser } from "@/server/auth/cached-session"
 import { getClubStats } from "@/server/queries/club-stats"
@@ -142,7 +143,9 @@ function Avatar({ name, src, size }: { name: string; src: string | null | undefi
 }
 
 export default async function Home() {
-  // Everything but the schedule starts right away; the schedule waits on the session for "You're in"
+  // Everything but the schedule starts right away; the schedule waits on the session for "You're in".
+  // All but the viewer's session and registrations come from the public data cache
+  // (server/cache/public-data.ts), so most visits make few or no database queries
   const sessionLoad = safe("session", () => getCachedSessionUser(), { user: null, roles: [] as string[] })
   const [schedule, viewer, stats, lsc, leaders, featured, posts, instagram, photos] = await Promise.all([
     sessionLoad.then((session) => safe("events", () => getSchedule(session.user?.id ?? null), [])),
@@ -150,7 +153,7 @@ export default async function Home() {
     safe("stats", () => getClubStats(), null),
     safe("Lone Star Cup", () => getLoneStarCupSnapshot(), null),
     safe("leaders", () => getAllTimeLeaders(5), []),
-    safe("featured video", () => getFeaturedVideoSettings(), null),
+    safe("featured video", () => getPublicFeaturedVideoSettings(), null),
     safe("posts", () => getAllPosts(), []),
     safe("Instagram", () => getInstagramFeed(4), []),
     safe("gallery", () => getGalleryHighlights(5), []),

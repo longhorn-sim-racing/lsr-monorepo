@@ -2,6 +2,7 @@
 
 import { requireOfficer } from "@/server/auth/guards";
 import { revalidatePath } from "next/cache";
+import { PUBLIC_DATA, expirePublicData } from "@/server/cache/public-data";
 import {
   getFeaturedVideoSettings,
   getSystemSetting,
@@ -30,6 +31,7 @@ function field(formData: FormData, name: string) {
 function revalidate() {
   revalidatePath("/");
   revalidatePath("/admin/hotlap");
+  expirePublicData(PUBLIC_DATA.featuredVideo);
 }
 
 export async function getFeaturedVideoForAdmin(): Promise<FeaturedVideoSettings> {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const guards = vi.hoisted(() => ({ requireUser: vi.fn() }));
 const service = vi.hoisted(() => ({ unlinkDiscord: vi.fn() }));
 const nav = vi.hoisted(() => ({ redirect: vi.fn() }));
-const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
+const cache = vi.hoisted(() => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 const db = vi.hoisted(() => {
   const db = {
     user: { delete: vi.fn() },

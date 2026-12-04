@@ -24,11 +24,14 @@ services:
     shm_size: 512m
     # If the site is ever broken into, the attacker is an unprivileged user in a container that
     # can't change its own files, gain privileges or use any Linux capability. Writable places are
-    # only the image cache volume and two scratch dirs in memory (Chromium's profile and caches).
+    # only the image cache volume and scratch dirs in memory (Chromium's profile and caches, and the
+    # data cache: each server process keys its cached public data afresh, so keeping it on the volume
+    # would only pile up dead entries with every restart).
     read_only: true
     tmpfs:
       - /tmp
       - /home/node:uid=1000,gid=1000,mode=0700
+      - /app/apps/platform/.next/cache/fetch-cache:uid=1000,gid=1000,mode=0700,size=256m
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

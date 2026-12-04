@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache";
+import { PUBLIC_DATA, expirePublicData } from "@/server/cache/public-data";
 import { redirect } from "next/navigation";
 import { createVenue as createVenueInDb, updateVenue as updateVenueInDb, deleteVenue as deleteVenueInDb } from "@/server/repos/venue.repo";
 import { createAuditLog } from "@/server/audit/log";
@@ -83,6 +84,8 @@ export async function updateVenue(id: string, formData: FormData) {
   });
 
   revalidatePath("/admin/venues");
+  // The cached schedule shows each event's venue
+  expirePublicData(PUBLIC_DATA.events);
   redirect("/admin/venues");
 }
 
@@ -100,4 +103,5 @@ export async function deleteVenue(id: string) {
   });
 
   revalidatePath("/admin/venues");
+  expirePublicData(PUBLIC_DATA.events);
 }

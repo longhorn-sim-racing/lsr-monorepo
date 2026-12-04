@@ -3,6 +3,7 @@
 import { requireRole } from "@/server/auth/guards";
 import { prisma } from "@/server/db";
 import { revalidatePath } from "next/cache";
+import { PUBLIC_DATA, expirePublicData } from "@/server/cache/public-data";
 import { createAuditLog } from "@/server/audit/log";
 
 export async function deletePost(id: string) {
@@ -20,4 +21,5 @@ export async function deletePost(id: string) {
 
   revalidatePath("/admin/news");
   revalidatePath("/news");
+  expirePublicData(PUBLIC_DATA.posts);
 }
