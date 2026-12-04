@@ -3,6 +3,7 @@
 import { requireOfficer } from "@/server/auth/guards";
 import { prisma } from "@/server/db";
 import { revalidatePath } from "next/cache";
+import { PUBLIC_DATA, expirePublicData } from "@/server/cache/public-data";
 import { createAuditLog } from "@/server/audit/log";
 
 export async function updateDriverMapping(id: string, userId: string | null) {
@@ -30,4 +31,6 @@ export async function updateDriverMapping(id: string, userId: string | null) {
   });
 
   revalidatePath("/admin/drivers");
+  // Past results now show (or stop showing) this driver: podiums, winners and the points chart are cached
+  expirePublicData(PUBLIC_DATA.results);
 }

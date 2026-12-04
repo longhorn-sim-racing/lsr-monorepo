@@ -5,6 +5,7 @@ import { prisma } from "@/server/db";
 import { revalidatePath } from "next/cache";
 import { createAuditLog } from "@/server/audit/log";
 import { revalidatePaths } from "@/server/cache/revalidate-public";
+import { PUBLIC_DATA, expirePublicData } from "@/server/cache/public-data";
 import * as results from "@/server/services/results.service";
 import type { ActionResult } from "@/lib/action-result";
 
@@ -78,6 +79,8 @@ export async function deleteUpload(uploadId: string, force: boolean = false): Pr
   });
 
   revalidatePath("/admin/results");
+  // A force delete takes its race sessions and results with it, which cached public pages show
+  if (upload.ingestedSessions.length > 0) expirePublicData(PUBLIC_DATA.results);
   return { ok: true };
 }
 

@@ -16,13 +16,13 @@ const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
 }))
 const audit = vi.hoisted(() => ({ createAuditLog: vi.fn() }))
-const next = vi.hoisted(() => ({ revalidatePath: vi.fn() }))
+const next = vi.hoisted(() => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }))
 const guards = vi.hoisted(() => ({ requireOfficer: vi.fn() }))
 
 vi.mock("@/server/db", () => ({ prisma: db }))
 vi.mock("@/server/audit/log", () => audit)
 vi.mock("@/server/auth/guards", () => guards)
-vi.mock("next/cache", () => ({ revalidatePath: next.revalidatePath }))
+vi.mock("next/cache", () => ({ revalidatePath: next.revalidatePath, revalidateTag: next.revalidateTag }))
 
 import { bindEventToUpload, ingestUpload, previewParseResult, uploadResult } from "./actions"
 
@@ -36,6 +36,11 @@ const raceFile = {
 }
 
 const revalidated = () => next.revalidatePath.mock.calls.map(([path]) => path)
+/** The cached public data expired, each right away ({ expire: 0 }) */
+const expired = () => {
+  for (const [, profile] of next.revalidateTag.mock.calls) expect(profile).toEqual({ expire: 0 })
+  return next.revalidateTag.mock.calls.map(([tag]) => tag)
+}
 
 beforeEach(() => {
   guards.requireOfficer.mockResolvedValue({ id: "officer-1" })
@@ -116,6 +121,8 @@ describe("ingestUpload", () => {
     expect(await ingestUpload("up1")).toEqual({ ok: true })
     expect(db.rawResultUpload.update).toHaveBeenCalledWith({ where: { id: "up1" }, data: { status: "INGESTED" } })
     expect(new Set(revalidated())).toEqual(new Set(["/admin/results/up1", "/drivers", "/events/lsc-r3", "/events", "/lone-star-cup"]))
+    // Standings, podiums, winners and the roster read these
+    expect(new Set(expired())).toEqual(new Set(["public:users", "public:results", "public:events", "public:seasons"]))
   })
 
   it("stops at the guard", async () => {

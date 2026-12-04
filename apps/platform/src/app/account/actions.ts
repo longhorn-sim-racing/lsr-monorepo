@@ -4,6 +4,7 @@ import { prisma } from '@/server/db';
 import { requireUser } from '@/server/auth/guards';
 import { unlinkDiscord } from '@/server/services/discord-link.service';
 import { revalidatePath } from 'next/cache';
+import { PUBLIC_DATA, expirePublicData } from '@/server/cache/public-data';
 import { redirect } from 'next/navigation';
 
 export async function updateMarketingOptIn(formData: FormData) {
@@ -57,6 +58,8 @@ export async function retireAccount() {
     where: { id: user.id },
     data: { status: 'retired' },
   });
+  // No longer counted as a member, and shown differently on the cached roster
+  expirePublicData(PUBLIC_DATA.users);
 
   redirect('/account/retired');
 }
@@ -81,6 +84,8 @@ export async function deleteAccount() {
     });
     await tx.user.delete({ where: { id: user.id } });
   }, { timeout: 30_000 });
+  // Gone from the member count, the roster, standings and results, which are cached
+  expirePublicData(PUBLIC_DATA.users);
 
   redirect('/?account=deleted');
 }

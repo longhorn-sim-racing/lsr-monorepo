@@ -2,6 +2,7 @@
 
 import { prisma } from '@/server/db';
 import { revalidatePath } from 'next/cache';
+import { PUBLIC_DATA, expirePublicData } from '@/server/cache/public-data';
 import { requireOfficer } from '@/server/auth/guards';
 import { createAuditLog } from '@/server/audit/log';
 import { destroyImage } from '@/server/cloudinary';
@@ -13,6 +14,8 @@ function revalidateGallery() {
   revalidatePath('/admin/gallery');
   revalidatePath('/gallery');
   revalidatePath('/');
+  // The home page photos and the schedule's album links are cached
+  expirePublicData(PUBLIC_DATA.gallery);
 }
 
 export async function createImage(

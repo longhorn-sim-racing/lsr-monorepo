@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 import { revalidatePath } from "next/cache";
+import { PUBLIC_DATA, expirePublicData } from "@/server/cache/public-data";
 import { syncInstagram } from "@/server/services/instagram.service";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ export async function GET(request: Request) {
 
   const result = await syncInstagram();
   if (result.added > 0 || result.removed > 0) revalidatePath("/news");
+  // The cached feed (/news and the home page) also takes caption and image changes to posts it already had
+  if (result.added > 0 || result.updated > 0 || result.removed > 0) expirePublicData(PUBLIC_DATA.instagram);
 
   // 200 even when the sync fails: an expired token would otherwise fail the workflow every
   // hour. The details show on Admin → Instagram; the public log only learns that something's up.

@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/auth/guards";
 import { revalidatePath } from "next/cache";
+import { PUBLIC_DATA, expirePublicData } from "@/server/cache/public-data";
 import { RACING_NUMBER_COLOR, RACING_NUMBER_FONTS } from "@/lib/racing-number";
 import type { ActionResult } from "@/lib/action-result";
 
@@ -60,5 +61,7 @@ export async function setRacingNumberAction(input: z.infer<typeof schema>): Prom
 
   // Revalidate to hide the prompt
   revalidatePath("/", "layout");
+  // Racing numbers show on the cached roster, leaders and standings
+  expirePublicData(PUBLIC_DATA.users);
   return { ok: true };
 }

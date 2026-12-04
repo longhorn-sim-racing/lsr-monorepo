@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { PUBLIC_DATA, expirePublicData } from "@/server/cache/public-data";
 import { z } from "zod";
 import { requireOfficer } from "@/server/auth/guards";
 import { createAuditLog } from "@/server/audit/log";
@@ -14,6 +15,8 @@ import {
 function revalidateInstagram() {
   revalidatePath("/admin/instagram");
   revalidatePath("/news");
+  // The feed on /news and the home page is cached
+  expirePublicData(PUBLIC_DATA.instagram);
 }
 
 /** Store a pasted access token (never logged), then pull the posts straight away. */

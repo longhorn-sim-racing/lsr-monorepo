@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const guards = vi.hoisted(() => ({ requireUser: vi.fn() }));
 const discord = vi.hoisted(() => ({ unlinkDiscord: vi.fn() }));
 const nav = vi.hoisted(() => ({ redirect: vi.fn() }));
-const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
+const cache = vi.hoisted(() => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 const db = vi.hoisted(() => {
   const db = {
     user: { delete: vi.fn() },
@@ -50,6 +50,8 @@ describe('deleteAccount', () => {
     });
     expect(order).toEqual(['email events', 'user']);
     expect(db.user.delete).toHaveBeenCalledWith({ where: { id: 'user-1' } });
+    // The member count, roster and standings are cached: they drop the account straight away
+    expect(cache.revalidateTag).toHaveBeenCalledWith('public:users', { expire: 0 });
     expect(nav.redirect).toHaveBeenCalledWith('/?account=deleted');
   });
 

@@ -4,11 +4,12 @@ const db = vi.hoisted(() => ({ galleryImage: { findUnique: vi.fn(), deleteMany: 
 const guards = vi.hoisted(() => ({ requireOfficer: vi.fn() }))
 const audit = vi.hoisted(() => ({ createAuditLog: vi.fn() }))
 const cloudinary = vi.hoisted(() => ({ destroyImage: vi.fn() }))
+const next = vi.hoisted(() => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }))
 vi.mock("@/server/db", () => ({ prisma: db }))
 vi.mock("@/server/auth/guards", () => guards)
 vi.mock("@/server/audit/log", () => audit)
 vi.mock("@/server/cloudinary", () => cloudinary)
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+vi.mock("next/cache", () => next)
 
 import { deleteImage } from "./actions"
 
@@ -30,6 +31,8 @@ describe("deleteImage", () => {
     expect(db.galleryImage.deleteMany).toHaveBeenCalledWith({ where: { id: "img-1" } })
     expect(cloudinary.destroyImage.mock.invocationCallOrder[0]).toBeLessThan(db.galleryImage.deleteMany.mock.invocationCallOrder[0])
     expect(audit.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({ actorUserId: "u1", actionType: "DELETE", entityType: "GALLERY_IMAGE", entityId: "img-1", metadata: { publicId: JACK_COPY, cloudinaryRemoved: true } }))
+    // The home page photos come from the public data cache
+    expect(next.revalidateTag).toHaveBeenCalledWith("public:gallery", { expire: 0 })
   })
 
   it("keeps the photo when Cloudinary won't delete its copy, and says so, so the officer can try again", async () => {
