@@ -106,6 +106,15 @@ export function fromCacheJson(value: unknown): unknown {
   return Object.fromEntries(entries.map(([key, item]) => [key, fromCacheJson(item)]));
 }
 
+/**
+ * Part of every key. Next writes entries to .next/cache, which the self-hosted container keeps on a
+ * volume across deploys, and its key doesn't include the build, while expiries (the tags) live only in
+ * the server's memory. So each server process starts its own cache: a deploy or restart never reads an
+ * entry an older build wrote (maybe in another shape), or one whose expiry was lost with the old process.
+ * The cost is one cold read per loader after each start.
+ */
+const PROCESS_KEY = crypto.randomUUID();
+
 type CacheKeyPart = string | number | boolean | null;
 
 /**
@@ -124,7 +133,7 @@ export function cachePublicQuery<Args extends CacheKeyPart[], Result>(
   // Made on first use, so importing a module with cached loaders doesn't need Next's cache
   let cached: ((...args: Args) => Promise<unknown>) | undefined;
   return async (...args: Args): Promise<Result> => {
-    cached ??= unstable_cache(async (...keyArgs: Args) => toCacheJson(await load(...keyArgs)), ["public-data", key], {
+    cached ??= unstable_cache(async (...keyArgs: Args) => toCacheJson(await load(...keyArgs)), ["public-data", PROCESS_KEY, key], {
       tags: [...options.tags],
       revalidate: options.revalidate ?? PUBLIC_DATA_REVALIDATE,
     });

@@ -89,7 +89,8 @@ describe("cachePublicQuery", () => {
     expect(second).toEqual(first)
     expect(second[0].startsAtUtc).toBeInstanceOf(Date)
     expect(next.calls[0]).toEqual({
-      keyParts: ["public-data", "test-events"],
+      // The middle part is this process's own: a restart or deploy never reads an older build's entries
+      keyParts: ["public-data", expect.stringMatching(/^[0-9a-f-]{36}$/), "test-events"],
       options: { tags: ["public:events"], revalidate: PUBLIC_DATA_REVALIDATE },
     })
 
